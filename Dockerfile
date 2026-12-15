@@ -25,7 +25,8 @@ FROM node:22-alpine AS production
 WORKDIR /app
 
 # Install runtime dependencies only
-RUN apk add --no-cache sqlite-libs vips tini dumb-init
+# ffmpeg enables server-side video compression/poster generation for admin uploads
+RUN apk add --no-cache sqlite-libs vips tini dumb-init ffmpeg
 
 # Create non-root user
 RUN addgroup -g 1001 -S nodejs && \

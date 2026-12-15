@@ -112,6 +112,163 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   /* ══════════════════════════════════════════
+     HERO SLIDER — 3 AUTO-SLIDING IMAGES (ADMIN-EDITABLE)
+     Slides come from /api/hero-slides (Admin Panel → Hero Slides);
+     falls back to the 3 static images already in index.html.
+  ══════════════════════════════════════════ */
+  const heroSection = document.querySelector('.hero');
+  const heroSlidesEl = document.getElementById('hero-slides');
+  const heroDotsEl = document.getElementById('hero-dots');
+  const HERO_SLIDE_INTERVAL_MS = 4500;
+  const fallbackHeroSlides = [
+    { image: 'hero_bg.jpg', alt_text: 'Ourel Ads production studio' },
+    { image: 'assets/who-we-are.jpg', alt_text: 'Ourel Ads team at work' },
+    { image: 'assets/why-choose.jpg', alt_text: 'Creative production studio' },
+  ];
+  const heroReducedMotion = typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let heroIndex = 0;
+  let heroTimer = null;
+  let heroPaused = false;
+  let heroVisible = true;
+
+  function heroEsc(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function isSafeHeroUrl(value, { allowHash = false } = {}) {
+    if (!value || typeof value !== 'string') return false;
+    const v = value.trim();
+    if (!v || /[\u0000-\u001F\u007F<>]/.test(v)) return false;
+    if (allowHash && v.startsWith('#')) return true;
+    try {
+      const u = new URL(v, window.location.origin);
+      return u.protocol === 'http:' || u.protocol === 'https:';
+    } catch { return false; }
+  }
+  function heroSlideSrc(slide) {
+    if (!slide || typeof slide !== 'object') return '';
+    const raw = slide.image || slide.image_url || slide.imageUrl || slide.src || slide.thumbnail || '';
+    const src = typeof raw === 'string' ? raw.trim() : '';
+    return isSafeHeroUrl(src) ? src : '';
+  }
+  function heroSlideSignature(slides) {
+    return (slides || []).map(s => `${heroSlideSrc(s)}|${s && s.alt_text || ''}|${(s && (s.link_url || s.link)) || ''}`).join('::');
+  }
+
+  function updateHeroDots() {
+    heroDotsEl?.querySelectorAll('.hero-dot').forEach((dot, i) => {
+      dot.classList.toggle('active', i === heroIndex);
+      if (i === heroIndex) dot.setAttribute('aria-current', 'true');
+      else dot.removeAttribute('aria-current');
+    });
+  }
+
+  function goToHeroSlide(index) {
+    if (!heroSlidesEl) return;
+    const slides = heroSlidesEl.querySelectorAll('.hero-slide:not(.hero-slide--broken)');
+    if (!slides.length) return;
+    heroIndex = ((index % slides.length) + slides.length) % slides.length;
+    slides.forEach((slide, i) => {
+      slide.classList.toggle('active', i === heroIndex);
+      if (i === heroIndex) slide.removeAttribute('aria-hidden');
+      else slide.setAttribute('aria-hidden', 'true');
+    });
+    updateHeroDots();
+  }
+
+  function stopHeroAutoSlide() {
+    if (heroTimer) { clearInterval(heroTimer); heroTimer = null; }
+  }
+  function startHeroAutoSlide() {
+    stopHeroAutoSlide();
+    if (heroReducedMotion || !heroSlidesEl) return;
+    const count = heroSlidesEl.querySelectorAll('.hero-slide:not(.hero-slide--broken)').length;
+    if (count < 2) return;
+    heroTimer = setInterval(() => {
+      if (heroPaused || !heroVisible || document.hidden) return;
+      goToHeroSlide(heroIndex + 1);
+    }, HERO_SLIDE_INTERVAL_MS);
+  }
+
+  function buildHeroDots(count) {
+    if (!heroDotsEl) return;
+    heroDotsEl.innerHTML = count > 1
+      ? Array.from({ length: count }, (_, i) =>
+        `<button type="button" class="hero-dot${i === heroIndex ? ' active' : ''}" data-slide="${i}" aria-label="Show image ${i + 1}">${''}</button>`).join('')
+      : '';
+    heroDotsEl.querySelectorAll('.hero-dot').forEach(dot => {
+      dot.addEventListener('click', () => {
+        goToHeroSlide(parseInt(dot.dataset.slide, 10) || 0);
+        startHeroAutoSlide();
+      });
+    });
+    updateHeroDots();
+  }
+
+  function renderHeroSlides(slides) {
+    if (!heroSlidesEl) return false;
+    const valid = (Array.isArray(slides) ? slides : [])
+      .map(slide => ({ ...slide, _src: heroSlideSrc(slide) }))
+      .filter(slide => slide._src)
+      .slice(0, 3);
+    if (!valid.length) return false;
+
+    const overlay = heroSlidesEl.querySelector('.hero-overlay');
+    heroSlidesEl.innerHTML = valid.map((slide, i) => {
+      const alt = slide.alt_text || slide.alt || slide.title || 'Ourel Ads';
+      const img = `<img src="${heroEsc(slide._src)}" alt="${heroEsc(alt)}" class="hero-img" width="1376" height="768" decoding="async"${i === 0 ? ' fetchpriority="high"' : ' loading="lazy"'} />`;
+      const linkRaw = slide.link_url || slide.link || slide.url || '';
+      const link = typeof linkRaw === 'string' ? linkRaw.trim() : '';
+      const inner = link && isSafeHeroUrl(link, { allowHash: true })
+        ? `<a class="hero-slide-link" href="${heroEsc(link)}" aria-label="${heroEsc(slide.title || alt)}">${img}</a>`
+        : img;
+      return `<div class="hero-slide${i === 0 ? ' active' : ''}"${i === 0 ? '' : ' aria-hidden="true"'}>${inner}</div>`;
+    }).join('') + (overlay ? overlay.outerHTML : '<div class="hero-overlay"></div>');
+
+    heroIndex = 0;
+    buildHeroDots(valid.length);
+    startHeroAutoSlide();
+    return true;
+  }
+
+  if (heroSlidesEl) {
+    // Slider works immediately on the static fallback images in index.html.
+    const staticCount = heroSlidesEl.querySelectorAll('.hero-slide').length;
+    buildHeroDots(staticCount);
+    startHeroAutoSlide();
+
+    heroSection?.addEventListener('mouseenter', () => { heroPaused = true; });
+    heroSection?.addEventListener('mouseleave', () => { heroPaused = false; });
+    heroSection?.addEventListener('focusin', () => { heroPaused = true; });
+    heroSection?.addEventListener('focusout', () => { heroPaused = false; });
+    document.addEventListener('visibilitychange', () => { heroVisible = !document.hidden; });
+
+    if ('IntersectionObserver' in window && heroSection) {
+      new IntersectionObserver(entries => {
+        entries.forEach(entry => { heroVisible = entry.isIntersecting && !document.hidden; });
+      }, { threshold: 0.15 }).observe(heroSection);
+    }
+
+    heroSlidesEl.addEventListener('error', (e) => {
+      const img = e.target;
+      if (img && img.classList && img.classList.contains('hero-img')) {
+        img.closest('.hero-slide')?.classList.add('hero-slide--broken');
+        if (heroSlidesEl.querySelector('.hero-slide.active.hero-slide--broken')) goToHeroSlide(heroIndex);
+        startHeroAutoSlide();
+      }
+    }, true);
+
+    // Replace static images with admin-managed slides when the API provides them.
+    const apiHeroSlides = await fetchApiData('/hero-slides', fallbackHeroSlides);
+    const apiList = Array.isArray(apiHeroSlides) ? apiHeroSlides : [];
+    if (apiList.length && heroSlideSignature(apiList) !== heroSlideSignature(fallbackHeroSlides)) {
+      renderHeroSlides(apiList);
+    }
+  }
+
+  /* ══════════════════════════════════════════
      CLIENTS & MARQUEE
   ══════════════════════════════════════════ */
   const fallbackClients = [
@@ -257,9 +414,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     { brand: 'Bachatt', title: 'Social Content Showcase', category: 'Social', logo: 'assets/bachatt.jpeg' },
   ];
 
-  const reelsData = await fetchApiData('/reels', fallbackReels);
-
-  const reelVideoAssets = [
+  /* Sliding reels are admin-managed (Admin Panel → Video Reels).
+     The API is trusted even when it returns an empty list (admin hid/deleted
+     everything); the shipped asset list below is only an offline fallback. */
+  const FALLBACK_REEL_ASSETS = [
     { brand: 'Bachatt', slug: 'bachatt', title: 'Social Campaign', category: 'Social', logo: 'assets/bachatt.jpeg' },
     { brand: 'Brands.live', slug: 'brand-live', title: 'Creator Economy Film', category: 'Creative', logo: 'assets/brands-live.jpeg' },
     { brand: 'Dainik Bhaskar', slug: 'dainik-bhaskar', title: 'Brand Story', category: 'Brand Film', logo: 'assets/IMG_2403.PNG' },
@@ -272,33 +430,77 @@ document.addEventListener('DOMContentLoaded', async () => {
     { brand: 'Upgrad', slug: 'upgrad', title: 'Education Campaign', category: 'Performance', logo: 'assets/IMG_2402.PNG' },
     { brand: 'Vyapar', slug: 'vyapar', title: 'SME Business Story', category: 'Storytelling', logo: 'assets/vyapar.jpeg' },
   ];
-  const reelBrandKey = brand => (brand || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  const reelVideos = reelVideoAssets.map(asset => {
-    const configuredReel = reelsData.find(reel => reelBrandKey(reel.brand) === reelBrandKey(asset.brand));
+
+  function isSafeSlidingReelUrl(value) {
+    if (!value || typeof value !== 'string') return false;
+    const v = value.trim();
+    if (!v || /[\u0000-\u001F\u007F<>]/.test(v)) return false;
+    try {
+      const u = new URL(v, window.location.origin);
+      return u.protocol === 'http:' || u.protocol === 'https:';
+    } catch { return false; }
+  }
+  function isDirectVideoFileUrl(value) {
+    if (!isSafeSlidingReelUrl(value)) return false;
+    const v = value.trim();
+    if (/(^|\/\/|\.)(youtube\.com|youtu\.be|vimeo\.com)\//i.test(v) && !/\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(v)) return false;
+    if (/^(https?:)?\/\//i.test(v) || v.startsWith('/') || v.startsWith('./') || v.startsWith('../')) {
+      return /\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(v) || !/^(https?:)?\/\//i.test(v);
+    }
+    return true; // relative path like assets/reels/x.mp4 or uploads/x.mp4
+  }
+  function normalizeSlidingReel(reel) {
+    const videoRaw = reel.video_url || reel.video || '';
+    const posterRaw = reel.thumbnail || reel.poster || reel.image_url || '';
     return {
-      ...asset,
-      ...configuredReel,
+      brand: reel.brand || '',
+      title: reel.title || '',
+      category: reel.category || '',
+      logo: isSafeSlidingReelUrl(reel.logo) ? reel.logo.trim() : '',
+      video: isDirectVideoFileUrl(videoRaw) ? videoRaw.trim() : '',
+      poster: isSafeSlidingReelUrl(posterRaw) ? posterRaw.trim() : '',
+    };
+  }
+
+  let reelVideos;
+  try {
+    const reelsRes = await fetch('/api/reels');
+    if (!reelsRes.ok) throw new Error(`HTTP ${reelsRes.status}`);
+    const reelsJson = await reelsRes.json();
+    reelVideos = (Array.isArray(reelsJson) ? reelsJson : [])
+      .map(normalizeSlidingReel)
+      .filter(reel => reel.video);
+  } catch (reelsErr) {
+    console.warn('CMS API fetch failed for /reels, using static fallback:', reelsErr);
+    reelVideos = FALLBACK_REEL_ASSETS.map(asset => ({
+      brand: asset.brand,
+      title: asset.title,
+      category: asset.category,
+      logo: asset.logo,
       video: `/assets/reels/${asset.slug}.mp4`,
       poster: `/assets/reels/${asset.slug}.jpg`,
-    };
-  });
+    }));
+  }
 
   const reelsTrack = document.getElementById('reels-track');
-  const allReels = [...reelVideos, ...reelVideos];
+  const allReels = reelVideos.length > 1 ? [...reelVideos, ...reelVideos] : reelVideos;
+  const escReel = (typeof escHtml === 'function') ? escHtml : heroEsc;
   if (reelsTrack) {
     reelsTrack.innerHTML = allReels.map((r, i) => {
       const clientBg = clients.find(c => (c.name || c.brand) === r.brand)?.bg_color;
+      const safeVideo = escReel(r.video);
+      const safePoster = escReel(r.poster || '');
       return `
-      <article class="reel-card" data-brand="${r.brand}">
-        <button class="reel-thumb" type="button" data-video="${r.video}" data-poster="${r.poster}" aria-label="Play ${r.brand}: ${r.title}" style="background-color:${clientBg || bgColors[i % bgColors.length]}">
-          <video class="reel-preview" muted loop playsinline preload="none" poster="${r.poster}" data-src="${r.video}" aria-hidden="true"></video>
+      <article class="reel-card" data-brand="${escReel(r.brand)}">
+        <button class="reel-thumb" type="button" data-video="${safeVideo}" data-poster="${safePoster}" aria-label="Play ${escReel(r.brand)}: ${escReel(r.title)}" style="background-color:${clientBg || bgColors[i % bgColors.length]}">
+          <video class="reel-preview" muted loop playsinline preload="none" poster="${safePoster}" data-src="${safeVideo}" aria-hidden="true"></video>
           <div class="reel-top-bar">
-            <span class="reel-brand-pill">${r.brand}</span>
-            <span class="reel-badge">${r.category}</span>
+            <span class="reel-brand-pill">${escReel(r.brand)}</span>
+            <span class="reel-badge">${escReel(r.category)}</span>
           </div>
           <div class="reel-overlay-info">
-            <span class="reel-brand-sub">${r.brand}</span>
-            <div class="reel-title">${r.title}</div>
+            <span class="reel-brand-sub">${escReel(r.brand)}</span>
+            <div class="reel-title">${escReel(r.title)}</div>
           </div>
         </button>
       </article>
@@ -351,6 +553,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     }, { threshold: [0, 0.2, 1] })
     : null;
   reelsTrack?.querySelectorAll('.reel-preview').forEach(video => reelPreviewObserver?.observe(video));
+  // Broken preview files: hide the video element, poster/card art remains.
+  reelsTrack?.addEventListener('error', (e) => {
+    const v = e.target;
+    if (v && v.classList && v.classList.contains('reel-preview')) v.style.display = 'none';
+  }, true);
 
   const stopReelVideo = () => {
     reelPlayerVideo?.pause();
@@ -622,55 +829,95 @@ document.addEventListener('DOMContentLoaded', async () => {
       testimonial: 'Ourel Ads completely transformed how we communicate our product. The team understood our brand inside out and delivered creative that actually performed.',
       client_name: 'Brand Partner',
       designation: 'Marketing Head',
-      company: 'Infinix'
+      company: 'Infinix',
+      photo: 'assets/infinix.jpeg',
+      rating: 5
     },
     {
       testimonial: 'Working with Ourel was a different experience — they bring real strategic thinking to the table, not just production. Our campaign exceeded every benchmark.',
       client_name: 'Brand Partner',
       designation: 'Brand Manager',
-      company: 'Vyapar'
+      company: 'Vyapar',
+      photo: 'assets/vyapar.jpeg',
+      rating: 5
     },
     {
       testimonial: 'The quality of work, the professionalism and the speed — everything was exceptional. Our reel series drove the highest engagement we\'ve seen.',
       client_name: 'Brand Partner',
       designation: 'Co-Founder',
-      company: 'GoCredit'
+      company: 'GoCredit',
+      photo: 'assets/gocredit.jpeg',
+      rating: 5
     },
     {
       testimonial: 'Ourel Ads doesn\'t just make ads — they build brand communication. Every piece of content feels intentional and on-brand.',
       client_name: 'Brand Partner',
       designation: 'CMO',
-      company: 'FatakPay'
+      company: 'FatakPay',
+      photo: 'assets/fatakpay.jpeg',
+      rating: 5
     },
     {
       testimonial: 'From concept to final delivery, the process was seamless. They understood the brief better than most agencies we\'ve worked with.',
       client_name: 'Brand Partner',
       designation: 'Growth Manager',
-      company: 'Seekho'
+      company: 'Seekho',
+      photo: 'assets/seekho.jpeg',
+      rating: 5
     },
   ];
 
   const testimonialsData = await fetchApiData('/testimonials', fallbackTestimonials);
 
+  // Shared testimonial card (homepage carousel + testimonials page grid).
+  // Image priority: client photo -> company logo -> matching client logo.
+  function testiSafeImage(value) {
+    return (typeof isSafeSlidingReelUrl === 'function' && isSafeSlidingReelUrl(value)) ? value.trim() : '';
+  }
+  function testiInitials(t) {
+    const source = (t.client_name || t.name || t.company || 'Ourel').trim();
+    const parts = source.split(/\s+/).filter(Boolean);
+    const initials = parts.length > 1 && parts[0].toLowerCase() !== 'brand'
+      ? (parts[0][0] + parts[1][0])
+      : source.slice(0, 2);
+    return initials.toUpperCase();
+  }
+  function testimonialCardInnerHtml(t) {
+    const personPhoto = testiSafeImage(t.photo || t.image || t.avatar || t.photo_url);
+    const companyLogo = testiSafeImage(t.company_logo || t.client_logo);
+    const avatarImg = personPhoto || companyLogo;
+    const showLogoBadge = companyLogo && companyLogo !== avatarImg;
+    const rating = parseInt(t.rating, 10);
+    const starsHtml = rating >= 1
+      ? `<div class="testi-stars" aria-label="Rated ${Math.min(5, rating)} out of 5">${'★'.repeat(Math.min(5, rating))}<span class="testi-stars-off">${'★'.repeat(Math.max(0, 5 - Math.min(5, rating)))}</span></div>`
+      : '';
+    const roleParts = [t.designation || t.role || '', t.company || ''].map(s => String(s).trim()).filter(Boolean);
+    return `
+        <div class="testi-quote-mark">"</div>
+        ${starsHtml}
+        <div class="testi-text">${escHtml(t.testimonial || t.text || '')}</div>
+        <div class="testi-author">
+          <div class="testi-avatar" aria-hidden="true">${escHtml(testiInitials(t))}${avatarImg ? `<img class="testi-avatar-img" src="${escHtml(avatarImg)}" alt="${escHtml(t.client_name || t.name || 'Client')}" loading="lazy" decoding="async" onerror="this.remove()">` : ''}</div>
+          <div>
+            <div class="testi-name">${escHtml(t.client_name || t.name || '')}</div>
+            ${roleParts.length ? `<div class="testi-role">${escHtml(roleParts.join(', '))}</div>` : ''}
+          </div>
+          ${showLogoBadge ? `<img class="testi-company-logo" src="${escHtml(companyLogo)}" alt="${escHtml(t.company || 'Client')} logo" loading="lazy" decoding="async" onerror="this.remove()">` : ''}
+        </div>`;
+  }
+
   const testiTrack = document.getElementById('testi-track');
   const testiDots = document.getElementById('testi-dots');
+  const testimonialsGrid = document.getElementById('testimonials-grid');
   let testiCurrent = 0;
   const testiVisible = window.innerWidth < 768 ? 1 : 2;
 
   if (testiTrack) {
-    testiTrack.innerHTML = testimonialsData.map(t => `
-      <div class="testi-card">
-        <div class="testi-quote-mark">"</div>
-        <div class="testi-text">${t.testimonial || t.text}</div>
-        <div class="testi-author">
-          <div class="testi-avatar">${(t.company || 'Ourel').slice(0, 2).toUpperCase()}</div>
-          <div>
-            <div class="testi-name">${t.client_name || t.name} — ${t.company}</div>
-            <div class="testi-role">${t.designation || t.role}</div>
-          </div>
-        </div>
-      </div>
-    `).join('');
+    testiTrack.innerHTML = testimonialsData.map(t => `<div class="testi-card">${testimonialCardInnerHtml(t)}</div>`).join('');
+  }
+  // Testimonials page: same admin-managed data in the grid layout.
+  if (testimonialsGrid && testimonialsData.length) {
+    testimonialsGrid.innerHTML = testimonialsData.map(t => `<article class="testimonial-card">${testimonialCardInnerHtml(t)}</article>`).join('');
   }
 
   const maxTesti = Math.max(0, testimonialsData.length - testiVisible);
@@ -988,31 +1235,91 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   /* ══════════════════════════════════════════
-     SHOWREEL CLICK
+     SHOWREEL — ADMIN-MANAGED (Admin Panel → Homepage → Work / Showcase Reel)
+     Video is only created on click (preload="none" until played) so it
+     never affects page speed. Supports uploaded MP4/WebM files and
+     YouTube/Vimeo embed links.
   ══════════════════════════════════════════ */
+  const showreelPlaceholder = document.getElementById('showreel-placeholder');
+  let showreelVideoUrl = '';
+  let showreelPosterUrl = '';
+
+  function showreelEmbedUrl(raw) {
+    const v = String(raw || '').trim();
+    const ytMatch = v.match(/(?:youtube\.com\/(?:watch\?.*v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{6,})/i);
+    if (ytMatch) return `https://www.youtube-nocookie.com/embed/${ytMatch[1]}?autoplay=1&rel=0`;
+    const vimeoMatch = v.match(/vimeo\.com\/(\d+)/i);
+    if (vimeoMatch) return `https://player.vimeo.com/video/${vimeoMatch[1]}?autoplay=1`;
+    return '';
+  }
+
+  if (showreelPlaceholder) {
+    const homepageData = await fetchApiData('/homepage', {});
+    const work = (homepageData && typeof homepageData === 'object' && homepageData.work) || {};
+    showreelVideoUrl = typeof work.showreel_video_url === 'string' ? work.showreel_video_url.trim() : '';
+    showreelPosterUrl = typeof work.showreel_poster_url === 'string' ? work.showreel_poster_url.trim() : '';
+
+    const textEl = showreelPlaceholder.querySelector('.showreel-text');
+    if (textEl && work.showreel_text) textEl.textContent = work.showreel_text;
+    const bgEl = showreelPlaceholder.querySelector('.showreel-bg-text');
+    if (bgEl && work.showreel_bg_text) bgEl.textContent = work.showreel_bg_text;
+
+    const posterEl = document.getElementById('showreel-poster');
+    const overlayEl = showreelPlaceholder.querySelector('.showreel-overlay');
+    const posterToUse = isSafeSlidingReelUrl(showreelPosterUrl) ? showreelPosterUrl : '';
+    if (posterEl && posterToUse) {
+      posterEl.src = posterToUse;
+      posterEl.hidden = false;
+      overlayEl?.classList.add('has-poster');
+    } else if (posterEl) {
+      posterEl.hidden = true;
+    }
+  }
+
   document.getElementById('play-showreel')?.addEventListener('click', () => {
     const placeholder = document.getElementById('showreel-placeholder');
-    if (placeholder) {
-      placeholder.innerHTML = `
-        <div style="position:absolute;inset:0;background:#000;display:flex;align-items:center;justify-content:center;">
-          <p style="color:rgba(255,255,255,0.4);font-size:0.8rem;letter-spacing:0.15em;text-transform:uppercase;">
-            [Showreel video embed goes here]
-          </p>
-        </div>
-      `;
+    if (!placeholder) return;
+    const escShowreel = (typeof escHtml === 'function') ? escHtml : heroEsc;
+    const embedUrl = showreelEmbedUrl(showreelVideoUrl);
+    const posterToUse = isSafeSlidingReelUrl(showreelPosterUrl) ? showreelPosterUrl : '';
+
+    if (showreelVideoUrl && embedUrl) {
+      placeholder.innerHTML = `<iframe class="showreel-player" src="${escShowreel(embedUrl)}" title="Ourel Ads showreel" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen loading="lazy"></iframe>`;
+      return;
     }
+    if (showreelVideoUrl && isDirectVideoFileUrl(showreelVideoUrl)) {
+      const mime = /\.webm(\?|#|$)/i.test(showreelVideoUrl) ? 'video/webm' : 'video/mp4';
+      placeholder.innerHTML = `
+        <div class="showreel-video">
+          <video controls autoplay playsinline preload="metadata"${posterToUse ? ` poster="${escShowreel(posterToUse)}"` : ''}>
+            <source src="${escShowreel(showreelVideoUrl)}" type="${mime}">
+          </video>
+        </div>`;
+      return;
+    }
+    placeholder.innerHTML = `
+      <div style="position:absolute;inset:0;background:#000;display:flex;align-items:center;justify-content:center;padding:2rem;text-align:center;">
+        <p style="color:rgba(255,255,255,0.4);font-size:0.8rem;letter-spacing:0.15em;text-transform:uppercase;">
+          Showreel coming soon
+        </p>
+      </div>`;
   });
 
   /* ══════════════════════════════════════════
      HERO BG IMAGE FALLBACK
+     (Only use the plain gradient if every hero image fails to load;
+     a single broken slide is hidden by the slider itself.)
   ══════════════════════════════════════════ */
-  const heroImg = document.querySelector('.hero-img');
-  if (heroImg) {
+  const heroImgs = document.querySelectorAll('.hero-img');
+  heroImgs.forEach(heroImg => {
     heroImg.onerror = () => {
-      heroImg.style.display = 'none';
-      const overlay = document.querySelector('.hero-overlay');
-      if (overlay) overlay.style.background = 'linear-gradient(135deg, #1E0038 0%, #0A0A0A 100%)';
+      heroImg.closest('.hero-slide')?.classList.add('hero-slide--broken');
+      const anyVisible = [...document.querySelectorAll('.hero-slide')].some(s => !s.classList.contains('hero-slide--broken'));
+      if (!anyVisible) {
+        const overlay = document.querySelector('.hero-overlay');
+        if (overlay) overlay.style.background = 'linear-gradient(135deg, #1E0038 0%, #0A0A0A 100%)';
+      }
     };
-  }
+  });
 
 });

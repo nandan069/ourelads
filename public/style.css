@@ -518,7 +518,22 @@ ul {
   inset: 0;
   z-index: 0;
 }
-.hero-bg picture {
+.hero-slide {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 1.2s ease;
+  pointer-events: none;
+}
+.hero-slide.active {
+  opacity: 1;
+  pointer-events: auto;
+}
+.hero-slide--broken {
+  display: none;
+}
+.hero-slide picture,
+.hero-slide-link {
   display: block;
   width: 100%;
   height: 100%;
@@ -530,11 +545,45 @@ ul {
   object-position: center;
   opacity: 0.45;
   filter: saturate(1.1);
-  transform: scale(1.03);
-  transition: transform 10s ease;
 }
-.hero:hover .hero-img {
-  transform: scale(1.08);
+.hero-slide.active .hero-img {
+  animation: heroKenBurns 6s ease-out forwards;
+}
+@keyframes heroKenBurns {
+  from { transform: scale(1.03); }
+  to { transform: scale(1.1); }
+}
+.hero-dots {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.hero-dot {
+  width: 10px;
+  height: 10px;
+  padding: 0;
+  border-radius: var(--r-pill);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  background: rgba(255, 255, 255, 0.25);
+  transition: all var(--t-mid) var(--ease);
+  cursor: pointer;
+}
+.hero-dot:hover {
+  background: rgba(255, 255, 255, 0.7);
+}
+.hero-dot.active {
+  width: 32px;
+  background: var(--purple-light);
+  border-color: var(--purple-light);
+  box-shadow: 0 0 12px rgba(167, 139, 250, 0.8);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-slide {
+    transition: none;
+  }
+  .hero-slide.active .hero-img {
+    animation: none;
+  }
 }
 .hero-overlay {
   position: absolute;
@@ -811,6 +860,36 @@ ul {
 .showreel-placeholder:hover {
   transform: scale(0.996);
 }
+.showreel-poster {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.55;
+}
+.showreel-player {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #000;
+  object-fit: contain;
+}
+.showreel-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: #000;
+}
+.showreel-video video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+}
 .showreel-overlay {
   position: absolute;
   inset: 0;
@@ -820,6 +899,9 @@ ul {
   justify-content: center;
   gap: 1.5rem;
   background: linear-gradient(135deg, var(--purple-ink) 0%, var(--dark) 100%);
+}
+.showreel-overlay.has-poster {
+  background: linear-gradient(135deg, rgba(30, 0, 56, 0.72) 0%, rgba(10, 10, 10, 0.55) 100%);
 }
 .play-btn {
   width: 84px;
@@ -2340,6 +2422,8 @@ ul {
   gap: 1rem;
 }
 .testi-avatar {
+  position: relative;
+  overflow: hidden;
   width: 46px;
   height: 46px;
   border-radius: 50%;
@@ -2507,6 +2591,34 @@ ul {
 .testimonial-card .testi-role {
   font-size: 0.7rem;
   color: rgba(255, 255, 255, 0.4);
+}
+
+/* Client image / company logo / stars inside testimonial cards (admin-managed) */
+.testi-avatar-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.testi-company-logo {
+  margin-left: auto;
+  height: 26px;
+  max-width: 88px;
+  width: auto;
+  object-fit: contain;
+  opacity: 0.85;
+  flex-shrink: 0;
+}
+.testi-stars {
+  color: #f6c453;
+  font-size: 0.82rem;
+  letter-spacing: 0.18em;
+  line-height: 1;
+  margin-bottom: 0.9rem;
+}
+.testi-stars-off {
+  opacity: 0.3;
 }
 
 /* Responsive */

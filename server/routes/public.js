@@ -336,7 +336,13 @@ function publicRoutes(db, options = {}) {
       const lim = parseInt(limit, 10);
       if (!isNaN(lim) && lim > 0) { sql += ' LIMIT ?'; params.push(lim); }
     }
-    res.json(db.prepare(sql).all(...params));
+    const rows = db.prepare(sql).all(...params);
+    res.json(rows.map(row => ({
+      ...row,
+      video: row.video_url || null,
+      poster: row.thumbnail || null,
+      image_url: row.thumbnail || null,
+    })));
   });
 
   // ─── SERVICES ───
@@ -405,15 +411,28 @@ function publicRoutes(db, options = {}) {
   // ─── TESTIMONIALS ───
   router.get('/testimonials', (req, res) => {
     const { featured, limit } = req.query;
-    let sql = 'SELECT * FROM testimonials WHERE status = ?';
+    let sql = `SELECT t.*, c.logo AS client_logo
+      FROM testimonials t
+      LEFT JOIN clients c ON lower(trim(c.name)) = lower(trim(t.company))
+      WHERE t.status = ?`;
     const params = ['published'];
-    if (featured) { sql += ' AND is_featured = 1'; }
-    sql += ' ORDER BY sort_order';
+    if (featured) { sql += ' AND t.is_featured = 1'; }
+    sql += ' ORDER BY t.is_featured DESC, t.sort_order ASC, t.id ASC';
     if (limit) {
       const lim = parseInt(limit, 10);
       if (!isNaN(lim) && lim > 0) { sql += ' LIMIT ?'; params.push(lim); }
     }
-    res.json(db.prepare(sql).all(...params));
+    const rows = db.prepare(sql).all(...params);
+    res.json(rows.map(row => {
+      const image = row.photo || row.company_logo || row.client_logo || null;
+      return {
+        ...row,
+        image,
+        avatar: image,
+        photo_url: image,
+        company_logo: row.company_logo || row.client_logo || null,
+      };
+    }));
   });
 
   // ─── STATS ───
@@ -454,11 +473,31 @@ function publicRoutes(db, options = {}) {
     res.json(settings);
   });
 
+  // ─── HERO SLIDES (3 auto-sliding homepage hero images, admin-editable) ───
+  function getActiveHeroSlides() {
+    try {
+      const rows = db.prepare('SELECT * FROM hero_slides WHERE is_active = 1 ORDER BY sort_order ASC, id ASC LIMIT 3').all();
+      return rows.map(row => ({
+        ...row,
+        image_url: row.image,
+        url: row.link_url || null,
+      }));
+    } catch (err) {
+      logger.warn('Hero slides fetch warning', { error: err && err.message ? err.message : 'unknown' });
+      return [];
+    }
+  }
+
+  router.get('/hero-slides', (req, res) => {
+    res.json(getActiveHeroSlides());
+  });
+
   // ─── HOMEPAGE ───
   router.get('/homepage', (req, res) => {
     const rows = db.prepare('SELECT section, content FROM homepage_content').all();
     const content = {};
     rows.forEach(r => { try { content[r.section] = JSON.parse(r.content); } catch { content[r.section] = r.content; } });
+    content.hero_slides = getActiveHeroSlides();
     res.json(content);
   });
 

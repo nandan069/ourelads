@@ -46,7 +46,7 @@
     rel="stylesheet" />
   <link rel="icon" type="image/jpeg" href="logo.jpeg" />
   <link rel="preload" as="image" href="hero_bg.webp" type="image/webp" fetchpriority="high" />
-  <link rel="stylesheet" href="style.css?v=20261022-reels-all2" />
+  <link rel="stylesheet" href="style.css?v=20261215-testimonials" />
 </head>
 
 <body data-page="home">
@@ -57,11 +57,19 @@
     <!-- ═══════════════════════════════════ HERO ═══════════════════════════════════ -->
     <section class="hero" id="home">
       <div class="hero-grain"></div>
-      <div class="hero-bg">
-        <picture>
-          <source srcset="hero_bg.webp" type="image/webp" />
-          <img src="hero_bg.jpg" alt="Ourel Ads production studio" class="hero-img" width="1376" height="768" decoding="async" fetchpriority="high" />
-        </picture>
+      <div class="hero-bg hero-slides" id="hero-slides" aria-roledescription="carousel" aria-label="Featured images">
+        <div class="hero-slide active">
+          <picture>
+            <source srcset="hero_bg.webp" type="image/webp" />
+            <img src="hero_bg.jpg" alt="Ourel Ads production studio" class="hero-img" width="1376" height="768" decoding="async" fetchpriority="high" />
+          </picture>
+        </div>
+        <div class="hero-slide" aria-hidden="true">
+          <img src="assets/who-we-are.jpg" alt="Ourel Ads team at work" class="hero-img" width="1376" height="768" loading="lazy" decoding="async" />
+        </div>
+        <div class="hero-slide" aria-hidden="true">
+          <img src="assets/why-choose.jpg" alt="Creative production studio" class="hero-img" width="1376" height="768" loading="lazy" decoding="async" />
+        </div>
         <div class="hero-overlay"></div>
       </div>
       <div class="hero-content container">
@@ -84,6 +92,7 @@
       </div>
       <div class="hero-bottom">
         <div class="hero-location">📍 New Delhi · Bhopal</div>
+        <div class="hero-dots" id="hero-dots" aria-label="Hero images"></div>
         <div class="hero-scroll">
           <span class="hero-scroll-line"></span>
           <span class="hero-scroll-text">Scroll</span>
@@ -164,6 +173,7 @@
         </div>
         <div class="showreel-wrapper" data-animate="fade-up" data-delay="100">
           <div class="showreel-placeholder" id="showreel-placeholder">
+            <img class="showreel-poster" id="showreel-poster" src="assets/reels/brand-live.jpg" alt="Ourel Ads showreel" loading="lazy" decoding="async" />
             <div class="showreel-overlay">
               <button class="play-btn" id="play-showreel" aria-label="Play showreel">
                 <svg viewBox="0 0 60 60" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -535,7 +545,7 @@
   </main>
   <div id="site-footer"></div>
   <script src="layout.js"></script>
-  <script src="main.js?v=20261022-reels-all2"></script>
+  <script src="main.js?v=20261215-testimonials"></script>
 </body>
 
 </html>

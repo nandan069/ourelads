@@ -211,6 +211,7 @@ const NAV_ITEMS = [
   ]},
   { section: 'PAGES & WEBSITE', items: [
     { id: 'homepage', icon: '🏠', label: 'Homepage Content' },
+    { id: 'hero-slides', icon: '🎞️', label: 'Hero Slider Images' },
     { id: 'pages', icon: '📄', label: 'Website Pages' },
     { id: 'navigation', icon: '🧭', label: 'Menu & Navigation' },
     { id: 'settings', icon: '⚙️', label: 'Contact Info & Details' },
@@ -219,7 +220,7 @@ const NAV_ITEMS = [
   { section: 'CONTENT MANAGER', items: [
     { id: 'projects', icon: '🎨', label: 'Portfolio Projects' },
     { id: 'clients', icon: '🏢', label: 'Client Logos' },
-    { id: 'reels', icon: '🎬', label: 'Video Reels' },
+    { id: 'reels', icon: '🎬', label: 'Sliding Reels (Videos)' },
     { id: 'services', icon: '💼', label: 'Agency Services' },
     { id: 'cases', icon: '📋', label: 'Case Studies' },
     { id: 'blog', icon: '✍️', label: 'Blog Posts' },
@@ -277,13 +278,14 @@ async function navigate(page) {
     dashboard: 'Dashboard Overview',
     analytics: 'Traffic & Website Analytics',
     homepage: 'Homepage Sections',
+    'hero-slides': 'Hero Slider Images',
     pages: 'Pages',
     navigation: 'Menu & Navigation',
     settings: 'Site Settings & Contact Info',
     seo: 'SEO & Analytics',
     projects: 'Portfolio Projects',
     clients: 'Client Logos',
-    reels: 'Video Reels',
+    reels: 'Sliding Reels (Videos)',
     services: 'Services',
     cases: 'Case Studies',
     blog: 'Blog',
@@ -307,7 +309,7 @@ async function navigate(page) {
       case 'analytics': await renderAnalyticsPage(content); break;
       case 'clients': await renderCrudPage(content, 'clients', 'Client Logos', clientFields()); break;
       case 'projects': await renderCrudPage(content, 'projects', 'Portfolio Projects', projectFields()); break;
-      case 'reels': await renderCrudPage(content, 'reels', 'Video Reels', reelFields()); break;
+      case 'reels': await renderCrudPage(content, 'reels', 'Sliding Reels (Videos)', reelFields()); break;
       case 'services': await renderCrudPage(content, 'services', 'Agency Services', serviceFields()); break;
       case 'cases': await renderCrudPage(content, 'cases', 'Case Studies', caseFields()); break;
       case 'team': await renderCrudPage(content, 'team', 'Team Profiles', teamFields()); break;
@@ -318,6 +320,7 @@ async function navigate(page) {
       case 'navigation': await renderCrudPage(content, 'navigation', 'Menu Links', navFields()); break;
       case 'leads': await renderLeads(content); break;
       case 'homepage': await renderHomepage(content); break;
+      case 'hero-slides': await renderCrudPage(content, 'hero-slides', 'Hero Slides', heroSlideFields()); break;
       case 'settings': await renderSettings(content); break;
       case 'users': await renderUsers(content); break;
       case 'activity': await renderActivity(content); break;
@@ -373,6 +376,7 @@ async function renderDashboard(el) {
       <div class="card-header"><h3>⚡ Quick Actions</h3></div>
       <div class="card-body" style="display:flex;gap:12px;flex-wrap:wrap">
         <button class="btn btn-primary" onclick="navigate('homepage')">✏️ Edit Homepage Content</button>
+        <button class="btn btn-ghost" onclick="navigate('hero-slides')">🎞️ Change Hero Images</button>
         <button class="btn btn-ghost" onclick="crudCreate('projects', 'Portfolio Projects')">+ Add New Project</button>
         <button class="btn btn-ghost" onclick="crudCreate('reels', 'Video Reels')">+ Add New Reel</button>
         <button class="btn btn-ghost" onclick="crudCreate('clients', 'Client Logos')">+ Add Client Logo</button>
@@ -409,6 +413,7 @@ async function renderDashboard(el) {
             <div style="background:var(--bg-input);padding:12px;border-radius:8px"><strong>${data.content.testimonials}</strong> Client Reviews</div>
             <div style="background:var(--bg-input);padding:12px;border-radius:8px"><strong>${data.content.blog}</strong> Blog Posts</div>
             <div style="background:var(--bg-input);padding:12px;border-radius:8px"><strong>${data.content.team}</strong> Team Members</div>
+            <div style="background:var(--bg-input);padding:12px;border-radius:8px"><strong>${data.content.hero_slides ?? 0}</strong> Hero Slider Images</div>
           </div>
         </div>
       </div>
@@ -446,10 +451,10 @@ function reelFields() { return [
   { name: 'brand', label: 'Brand Name', type: 'text', required: true, tableShow: true, help: 'e.g. Infinix' },
   { name: 'category', label: 'Category Badge', type: 'text', tableShow: true, help: 'e.g. Brand Film, Performance, Micro-Drama' },
   { name: 'logo', label: 'Brand Logo Image', type: 'image', help: 'Client logo shown on reel card' },
-  { name: 'thumbnail', label: 'Video Thumbnail / Preview Image', type: 'image' },
-  { name: 'video_url', label: 'Video Link (YouTube / Vimeo / Direct MP4)', type: 'text' },
-  { name: 'sort_order', label: 'Order', type: 'number' },
-  { name: 'status', label: 'Publication Status', type: 'select', options: ['published', 'draft'], tableShow: true },
+  { name: 'video_url', label: 'Reel Video', type: 'video', tableShow: true, help: 'Upload an MP4/WebM (auto-compressed to 720p web video with generated poster) or paste a direct video file link. Published reels with a video appear in the homepage sliding reels section.' },
+  { name: 'thumbnail', label: 'Poster Image', type: 'image', help: 'Poster shown before the reel plays. Auto-filled when you upload a video above — replace it here only if you want a custom poster.' },
+  { name: 'sort_order', label: 'Display Order', type: 'number', tableShow: true, help: 'Lower numbers appear first in the sliding reels section' },
+  { name: 'status', label: 'Publication Status', type: 'select', options: ['published', 'draft'], tableShow: true, help: 'Only Published reels with a video appear on the website' },
 ]; }
 
 function serviceFields() { return [
@@ -494,12 +499,16 @@ function blogFields() { return [
 ]; }
 
 function testimonialFields() { return [
-  { name: 'company', label: 'Client Company', type: 'text', required: true, tableShow: true, help: 'e.g. Infinix, Vyapar' },
-  { name: 'client_name', label: 'Person Name', type: 'text', required: true, tableShow: true, help: 'e.g. Brand Partner, CMO' },
-  { name: 'designation', label: 'Person Designation', type: 'text', help: 'e.g. Marketing Head' },
-  { name: 'testimonial', label: 'Client Review / Quote', type: 'textarea', required: true, help: 'The testimonial statement' },
-  { name: 'photo', label: 'Client Avatar Photo', type: 'image' },
-  { name: 'status', label: 'Status', type: 'select', options: ['published', 'draft'], tableShow: true },
+  { name: 'company', label: 'Client Company', type: 'text', required: true, tableShow: true, help: 'e.g. Infinix, Vyapar — matching a Clients entry auto-fills the company logo' },
+  { name: 'client_name', label: 'Person Name', type: 'text', required: true, tableShow: true, help: 'e.g. Rohit Sharma' },
+  { name: 'designation', label: 'Person Designation', type: 'text', help: 'e.g. Marketing Director' },
+  { name: 'testimonial', label: 'Client Review / Quote', type: 'textarea', required: true, help: 'The testimonial statement shown on the homepage and testimonials page' },
+  { name: 'photo', label: 'Client Photo (shown in testimonial card)', type: 'image', tableShow: true, help: 'Uploads are auto-compressed to WebP. If left blank, the company logo or initials are shown instead.' },
+  { name: 'company_logo', label: 'Company Logo (optional)', type: 'image', help: 'Small logo shown beside the author on the card. Leave blank to auto-use the matching client logo from the Clients section.' },
+  { name: 'rating', label: 'Star Rating (1–5)', type: 'number', tableShow: true, help: 'Stars shown on the card. Leave 5 for five stars.' },
+  { name: 'is_featured', label: 'Feature First on Homepage', type: 'checkbox', tableShow: true, help: 'Featured testimonials appear first in the homepage carousel and testimonials page' },
+  { name: 'sort_order', label: 'Display Order', type: 'number', tableShow: true },
+  { name: 'status', label: 'Status', type: 'select', options: ['published', 'draft'], tableShow: true, help: 'Only Published testimonials appear on the website' },
 ]; }
 
 function faqFields() { return [
@@ -524,7 +533,83 @@ function navFields() { return [
   { name: 'is_active', label: 'Visible', type: 'checkbox', tableShow: true },
 ]; }
 
+function heroSlideFields() { return [
+  { name: 'title', label: 'Slide Title (admin only)', type: 'text', tableShow: true, help: 'Name to identify this slide in the admin panel, e.g. Hero Slide 1' },
+  { name: 'image', label: 'Slide Image', type: 'image', required: true, tableShow: true, help: 'Widescreen image recommended. Click "Choose from Library" to pick an uploaded image, or upload a new one there.' },
+  { name: 'alt_text', label: 'Image Description (alt text)', type: 'text', help: 'Short description of the image for accessibility and search engines' },
+  { name: 'link_url', label: 'Link URL (optional)', type: 'text', help: 'If filled, clicking this hero image opens this link. Leave blank for no link.' },
+  { name: 'sort_order', label: 'Display Order', type: 'number', tableShow: true, help: 'Lower numbers play first. Only the first 3 active slides appear on the homepage.' },
+  { name: 'is_active', label: 'Show in Hero Slider', type: 'checkbox', tableShow: true, help: 'Untick to temporarily hide this slide without deleting it' },
+]; }
+
 // ─── NON-TECHNICAL FORM BUILDER (WITH IMAGE PICKERS & HELPER TEXT) ─── 
+function formatAdminBytes(n) {
+  const num = Number(n) || 0;
+  if (num >= 1048576) return `${(num / 1048576).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(num / 1024))} KB`;
+}
+
+function videoPreviewHtml(val) {
+  const v = String(val || '').trim();
+  if (!v) return '🎬';
+  if (/\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(v) || v.startsWith('/uploads/') || v.startsWith('uploads/') || v.startsWith('/assets/')) {
+    return `<video src="${v.replace(/"/g, '&quot;')}" controls muted playsinline preload="metadata" style="width:100%;height:100%;object-fit:cover;border-radius:4px"></video>`;
+  }
+  return '▶️';
+}
+
+function updateVideoPreview(fieldName, value) {
+  const el = document.getElementById(`preview_${fieldName}`) || document.getElementById(`preview_hp_${fieldName}`);
+  if (el) el.innerHTML = videoPreviewHtml(value);
+}
+
+async function uploadVideoForField(input, fieldName) {
+  const file = input && input.files && input.files[0];
+  if (!file) return;
+  const purpose = fieldName.includes('showreel') ? 'showreel' : 'reel';
+  const scope = document.getElementById('editorBody') || document;
+  const helpEl = document.getElementById(`videoHelp_${fieldName}`);
+  const targetInput = scope.querySelector(`[name="${fieldName}"]`);
+  if (helpEl) helpEl.textContent = `⏳ Uploading & compressing "${file.name}" — larger videos can take a minute…`;
+  try {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('purpose', purpose);
+    const headers = {};
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    const res = await fetch('/api/admin/media/video', { method: 'POST', headers, body: formData });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Video upload failed (${res.status})`);
+    const url = data.url || data.file_path || '';
+    if (targetInput) {
+      targetInput.value = url;
+      targetInput.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    updateVideoPreview(fieldName, url);
+
+    const posterField = purpose === 'showreel' ? 'showreel_poster_url' : 'thumbnail';
+    const posterInput = scope.querySelector(`[name="${posterField}"]`);
+    if (data.poster_url && posterInput) {
+      posterInput.value = data.poster_url;
+      posterInput.dispatchEvent(new Event('input', { bubbles: true }));
+      const posterPreview = document.getElementById(`preview_${posterField}`) || document.getElementById(`preview_hp_${posterField}`);
+      if (posterPreview) posterPreview.innerHTML = `<img src="${data.poster_url}" style="width:100%;height:100%;object-fit:cover;border-radius:4px">`;
+    }
+
+    if (helpEl) {
+      helpEl.textContent = data.compressed
+        ? `✅ Compressed: ${formatAdminBytes(data.original_size)} → ${formatAdminBytes(data.size)}${data.poster_url ? ' • Poster auto-generated' : ''}`
+        : `✅ Uploaded: ${formatAdminBytes(data.size)}${data.ffmpeg_available === false ? ' (server compression unavailable — install ffmpeg for compression)' : ''}`;
+    }
+    toast('Video uploaded successfully!');
+  } catch (e) {
+    if (helpEl) helpEl.textContent = `❌ ${e.message}`;
+    toast(e.message, 'error');
+  } finally {
+    input.value = '';
+  }
+}
+
 function buildFormHtml(fields, data = {}) {
   return fields.map(f => {
     const val = data[f.name] ?? '';
@@ -544,6 +629,29 @@ function buildFormHtml(fields, data = {}) {
               <div class="btn-picker-group">
                 <button type="button" class="btn btn-ghost btn-xs" onclick="openMediaPicker('${f.name}')">📷 Choose from Library</button>
               </div>
+            </div>
+          </div>
+          ${helpHtml}
+        </div>
+      `;
+    }
+
+    if (f.type === 'video') {
+      return `
+        <div class="form-group">
+          <label>${f.label}</label>
+          <div class="image-input-container">
+            <div class="image-preview-thumb" id="preview_${f.name}">
+              ${val ? videoPreviewHtml(val) : '🎬'}
+            </div>
+            <div class="image-input-controls">
+              <input type="text" name="${f.name}" value="${String(val).replace(/"/g, '&quot;')}"
+                oninput="updateVideoPreview('${f.name}', this.value)" placeholder="Upload a video or paste MP4/WebM link">
+              <div class="btn-picker-group">
+                <button type="button" class="btn btn-ghost btn-xs" onclick="document.getElementById('videoUpload_${f.name}').click()">⬆️ Upload Video (Auto-Compressed)</button>
+                <input type="file" id="videoUpload_${f.name}" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v" style="display:none" onchange="uploadVideoForField(this, '${f.name}')">
+              </div>
+              <div class="form-help" id="videoHelp_${f.name}">Videos are compressed server-side to web-ready MP4 (720p reels / 1280p showreel, fast-start) so the website stays fast. A poster image is generated automatically.</div>
             </div>
           </div>
           ${helpHtml}
@@ -603,7 +711,7 @@ async function renderCrudPage(el, endpoint, title, fields = null, pg = 1) {
 
   el.innerHTML = `
     <div class="page-header">
-      <div><h1 class="page-title">${title}</h1><p class="page-subtitle">${res.total} item(s) on website</p></div>
+      <div><h1 class="page-title">${title}</h1><p class="page-subtitle">${endpoint === 'hero-slides' ? `${res.total} slide(s) — first 3 active images auto-slide on the homepage hero` : endpoint === 'reels' ? `${res.total} reel(s) — published reels with a video auto-slide on the homepage` : `${res.total} item(s) on website`}</p></div>
       <button class="btn btn-primary" onclick="crudCreate('${endpoint}', '${title}')">+ Add New ${title.replace(/s$/, '')}</button>
     </div>
     <div class="card">
@@ -613,7 +721,7 @@ async function renderCrudPage(el, endpoint, title, fields = null, pg = 1) {
             <thead><tr><th>Preview</th>${tableFields.map(f => `<th>${f.label}</th>`).join('')}<th>Actions</th></tr></thead>
             <tbody>
               ${res.data.length ? res.data.map(row => {
-                const imgCol = row.logo || row.thumbnail || row.photo || row.featured_image;
+                const imgCol = row.image || row.logo || row.thumbnail || row.photo || row.featured_image;
                 return `<tr>
                 <td>${imgCol ? `<img src="${imgCol}" style="width:36px;height:36px;object-fit:cover;border-radius:6px;border:1px solid var(--border)">` : '📄'}</td>
                 ${tableFields.map(f => {
@@ -661,6 +769,8 @@ window.testimonialsFields = testimonialFields;
 window.faqsFields = faqFields;
 window.pagesFields = pageFields;
 window.navigationFields = navFields;
+window['hero-slidesFields'] = heroSlideFields;
+window.heroslidesFields = heroSlideFields;
 
 async function crudCreate(endpoint, title) {
   const fn = window[`${endpoint}Fields`] || window[`${endpoint.replace(/-/g, '')}Fields`];
@@ -708,11 +818,11 @@ async function renderHomepage(el) {
   const data = await api('/admin/homepage');
 
   const SECTION_CONFIG = {
-    hero: { title: '✨ Hero Header Section', desc: 'Main title, subheadline, call-to-action button, and hero background at top of homepage.' },
+    hero: { title: '✨ Hero Header Section', desc: 'Main title, subheadline, call-to-action button, and the 3 auto-sliding hero images (managed under Hero Slider Images).' },
     about: { title: 'About Section', desc: 'Agency introduction, process summary, and call to action.' },
     marquee: { title: '🏢 Client Logos Section', desc: 'Heading and brand marquee showcase.' },
-    work: { title: '🎨 Portfolio Showcase Section', desc: 'Work gallery heading and showreel labels.' },
-    reels: { title: '🎬 Video Reels Ribbon', desc: 'Autoscrolling video showcase ribbon.' },
+    work: { title: '🎨 Portfolio Showcase Section', desc: 'Work gallery heading plus the Showcase Reel video/poster shown at the top of this section (edit to upload or change the showreel video).' },
+    reels: { title: '🎬 Sliding Reels Ribbon', desc: 'Autoscrolling video showcase ribbon. The reel videos themselves are managed under Sliding Reels (Videos).' },
     services_section: { title: '💼 Agency Services Section', desc: 'Services section titles and description.' },
     process_section: { title: 'Our Process Section', desc: 'Process section heading and label.' },
     philosophy: { title: 'Our Philosophy Section', desc: 'The Ourel framework heading and supporting text.' },
@@ -755,6 +865,30 @@ async function renderHomepage(el) {
           <div class="page-section-body" style="background:var(--bg-input);font-size:0.9rem">
             <strong>Current Headline / Preview:</strong>
             <p style="color:var(--text-primary);margin-top:4px">${safePreview}</p>
+            ${sec === 'hero' ? `
+            <div style="margin-top:12px">
+              <strong>Hero Slider Images (first 3 active):</strong>
+              <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">
+                ${(Array.isArray(data.hero_slides) ? data.hero_slides : []).length ? data.hero_slides.map(s => `
+                  <div style="width:150px;text-align:center">
+                    <img src="${escapeHtml(s.image || '')}" alt="${escapeHtml(s.alt_text || s.title || 'Hero slide')}" style="width:150px;height:84px;object-fit:cover;border-radius:8px;border:1px solid var(--border)">
+                    <div style="font-size:0.75rem;color:var(--text-muted);margin-top:4px">${escapeHtml(s.title || 'Slide')} ${s.is_active ? '• Visible' : '• Hidden'}</div>
+                  </div>`).join('') : '<span style="color:var(--text-muted)">No hero slides yet — click below to add images.</span>'}
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" style="margin-top:10px" onclick="navigate('hero-slides')">🎞️ Manage Hero Images</button>
+            </div>` : ''}
+            ${sec === 'work' && secData.showreel_poster_url ? `
+            <div style="margin-top:12px">
+              <strong>Showcase Reel:</strong>
+              <div style="margin-top:8px">
+                <img src="${escapeHtml(secData.showreel_poster_url)}" alt="Showcase reel poster" style="width:260px;height:146px;object-fit:cover;border-radius:8px;border:1px solid var(--border)">
+                <div style="font-size:0.75rem;color:var(--text-muted);margin-top:4px">${secData.showreel_video_url ? 'Video set — click Edit Content above to change it' : 'No video set yet — click Edit Content above to upload the showreel'}</div>
+              </div>
+            </div>` : ''}
+            ${sec === 'reels' ? `
+            <div style="margin-top:12px">
+              <button type="button" class="btn btn-ghost btn-sm" onclick="navigate('reels')">🎬 Manage Sliding Reel Videos</button>
+            </div>` : ''}
           </div>
         </div>
       `;
@@ -773,7 +907,11 @@ async function editFriendlyHomepageSection(sectionKey, sectionTitle) {
     desc: 'Description Text',
     cta_text: 'Button Text Label',
     cta_url: 'Button Target Link',
-    bg_image: 'Background Image'
+    bg_image: 'Background Image',
+    showreel_video_url: 'Showcase Reel Video — upload MP4/WebM (auto-compressed) or paste YouTube/Vimeo/direct link',
+    showreel_poster_url: 'Showcase Reel Poster Image (auto-filled from video upload)',
+    showreel_text: 'Showcase Reel Label Text (e.g. SHOWREEL 2025)',
+    showreel_bg_text: 'Showcase Reel Background Text'
   };
 
   const keys = Object.keys(data).filter(k => k !== 'id');
@@ -781,14 +919,33 @@ async function editFriendlyHomepageSection(sectionKey, sectionTitle) {
     const label = FRIENDLY_LABELS[k] || k.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
     const v = typeof data[k] === 'object' ? JSON.stringify(data[k]) : (data[k] || '');
 
-    if (k.includes('image') || k.includes('logo') || k.includes('photo')) {
+    if (k.includes('video')) {
+      return `
+        <div class="form-group">
+          <label>${label}</label>
+          <div class="image-input-container">
+            <div class="image-preview-thumb" id="preview_hp_${k}">${v ? videoPreviewHtml(v) : '🎬'}</div>
+            <div class="image-input-controls">
+              <input type="text" name="${k}" value="${String(v).replace(/"/g, '&quot;')}" oninput="updateVideoPreview('${k}', this.value)">
+              <div class="btn-picker-group">
+                <button type="button" class="btn btn-ghost btn-xs" onclick="document.getElementById('videoUpload_${k}').click()">⬆️ Upload Video (Auto-Compressed)</button>
+                <input type="file" id="videoUpload_${k}" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v" style="display:none" onchange="uploadVideoForField(this, '${k}')">
+              </div>
+              <div class="form-help" id="videoHelp_${k}">Compressed to 1280p web MP4 with fast-start + generated poster (saved into Poster Image below). The video only loads when a visitor clicks Play, so page speed is unaffected.</div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (k.includes('image') || k.includes('logo') || k.includes('photo') || k.includes('poster')) {
       return `
         <div class="form-group">
           <label>${label}</label>
           <div class="image-input-container">
             <div class="image-preview-thumb" id="preview_hp_${k}">${v ? `<img src="${v}" style="width:100%;height:100%;object-fit:cover;border-radius:4px">` : '🖼️'}</div>
             <div class="image-input-controls">
-              <input type="text" name="${k}" value="${String(v).replace(/"/g, '&quot;')}">
+              <input type="text" name="${k}" value="${String(v).replace(/"/g, '&quot;')}" oninput="document.getElementById('preview_hp_${k}').innerHTML = this.value ? '<img src=\\'' + this.value + '\\' style=\\'width:100%;height:100%;object-fit:cover;border-radius:4px\\'>' : '🖼️'">
               <button type="button" class="btn btn-ghost btn-xs" onclick="openMediaPicker('${k}')">📷 Choose Image</button>
             </div>
           </div>
@@ -2005,6 +2162,8 @@ window.editFriendlyHomepageSection = editFriendlyHomepageSection;
 window.createUser = createUser;
 window.editUser = editUser;
 window.uploadMedia = uploadMedia;
+window.uploadVideoForField = uploadVideoForField;
+window.updateVideoPreview = updateVideoPreview;
 window.viewMediaItem = viewMediaItem;
 window.deleteMedia = deleteMedia;
 window.createBackup = createBackup;

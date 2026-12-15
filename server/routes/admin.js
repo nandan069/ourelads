@@ -8,6 +8,7 @@ const fs = require('fs');
 const { randomUUID: uuidv4 } = require('crypto');
 const { authMiddleware, requireRole } = require('../middleware/auth');
 const { logger, logActivity, createRevision } = require('../utils/logger');
+const { compressImageFile, compressVideoFile } = require('../utils/mediaProcessor');
 
 function adminRoutes(db) {
   const router = express.Router();
@@ -29,7 +30,7 @@ function adminRoutes(db) {
     storage,
     limits: { fileSize: parseInt(process.env.MAX_FILE_SIZE) || 10485760 },
     fileFilter: (req, file, cb) => {
-      const allowed = /jpeg|jpg|png|gif|webp|svg|mp4|webm|pdf|doc|docx/;
+      const allowed = /jpeg|jpg|png|gif|webp|svg|mp4|webm|mov|m4v|pdf|doc|docx/;
       const ext = allowed.test(path.extname(file.originalname).toLowerCase());
       const mime = allowed.test(file.mimetype);
       if (ext || mime) return cb(null, true);
@@ -37,8 +38,56 @@ function adminRoutes(db) {
     },
   });
 
+  // Video uploads (reels/showreel): larger limit; files are compressed to
+  // web-ready MP4 (720p reels / 1280p showreel, faststart) with a poster frame.
+  const uploadVideo = multer({
+    storage,
+    limits: { fileSize: parseInt(process.env.MAX_VIDEO_FILE_SIZE) || 104857600 },
+    fileFilter: (req, file, cb) => {
+      const allowed = /\.(mp4|webm|mov|m4v)$/i;
+      const extOk = allowed.test(file.originalname || '');
+      const mimeOk = /^video\//.test(file.mimetype || '');
+      if (extOk || mimeOk) return cb(null, true);
+      cb(new Error('Only MP4, WebM, MOV or M4V video files are allowed'));
+    },
+  });
+
   // ─── HELPER: generic CRUD factory ───
   const PROJECT_SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+  function isSafeHeroSlideLink(value) {
+    if (!value) return true;
+    const v = String(value).trim();
+    if (!v || /[\u0000-\u001F\u007F]/.test(v)) return false;
+    if (v.startsWith('/') || v.startsWith('#') || v.startsWith('./') || v.startsWith('../')) return true;
+    try {
+      const u = new URL(v, 'http://localhost');
+      return u.protocol === 'http:' || u.protocol === 'https:';
+    } catch { return false; }
+  }
+
+  function normalizeHeroSlideBody(body) {
+    if (!body || typeof body !== 'object') return;
+    if (!body.image && body.image_url) body.image = body.image_url;
+    if (!body.image && body.imageUrl) body.image = body.imageUrl;
+    if (!body.link_url && body.link) body.link_url = body.link;
+  }
+
+  function normalizeReelBody(body) {
+    if (!body || typeof body !== 'object') return;
+    if (!body.video_url && body.video) body.video_url = body.video;
+    if (!body.thumbnail && body.poster) body.thumbnail = body.poster;
+    if (!body.thumbnail && body.poster_url) body.thumbnail = body.poster_url;
+  }
+
+  function normalizeTestimonialBody(body) {
+    if (!body || typeof body !== 'object') return;
+    if (!body.photo && body.image) body.photo = body.image;
+    if (!body.photo && body.avatar) body.photo = body.avatar;
+    if (!body.photo && body.photo_url) body.photo = body.photo_url;
+    if (!body.company_logo && body.logo) body.company_logo = body.logo;
+    if (!body.company_logo && body.companyLogo) body.company_logo = body.companyLogo;
+  }
   function validateProjectSlugRecord(db, { slugValue, statusValue, excludeId = null }) {
     const slug = String(slugValue == null ? '' : slugValue).trim();
     const status = String(statusValue == null ? '' : statusValue).trim() || 'draft';
@@ -118,6 +167,29 @@ function adminRoutes(db) {
         if (tableName === 'case_studies' && !req.body.title) {
           req.body.title = req.body.campaign ? `${req.body.brand ? req.body.brand + ' - ' : ''}${req.body.campaign}` : (req.body.brand ? `${req.body.brand} Case Study` : 'Case Study');
         }
+        if (tableName === 'hero_slides') {
+          normalizeHeroSlideBody(req.body);
+          const heroImage = String(req.body.image == null ? '' : req.body.image).trim();
+          if (!heroImage) return res.status(400).json({ error: 'Hero slide image is required. Choose or upload an image.' });
+          req.body.image = heroImage;
+          if (req.body.link_url != null && String(req.body.link_url).trim() !== '' && !isSafeHeroSlideLink(req.body.link_url)) {
+            return res.status(400).json({ error: 'Hero slide link must be a valid URL or site path.' });
+          }
+          if (!String(req.body.title || '').trim()) {
+            const slideCount = db.prepare('SELECT COUNT(*) as c FROM hero_slides').get().c;
+            req.body.title = `Hero Slide ${slideCount + 1}`;
+          }
+        }
+        if (tableName === 'reels') {
+          normalizeReelBody(req.body);
+          if (req.body.video_url != null && String(req.body.video_url).trim() !== '' && !isSafeHeroSlideLink(req.body.video_url)) {
+            return res.status(400).json({ error: 'Reel video must be an uploaded MP4/WebM file or a valid http(s) video URL.' });
+          }
+        }
+        if (tableName === 'testimonials') {
+          normalizeTestimonialBody(req.body);
+          if (!parseInt(req.body.rating, 10)) req.body.rating = 5;
+        }
         const tableCols = db.prepare(`PRAGMA table_info(${tableName})`).all().map(c => c.name).filter(c => c !== 'id');
         if (tableName === 'projects') {
           if (Object.prototype.hasOwnProperty.call(req.body, 'slug')) {
@@ -174,6 +246,29 @@ function adminRoutes(db) {
 
         const tableCols = db.prepare(`PRAGMA table_info(${tableName})`).all();
         const validColNames = tableCols.map(c => c.name).filter(c => c !== 'id' && c !== 'created_at' && c !== 'updated_at');
+
+        if (tableName === 'hero_slides') {
+          normalizeHeroSlideBody(req.body);
+          if (Object.prototype.hasOwnProperty.call(req.body, 'image')) {
+            const heroImage = String(req.body.image == null ? '' : req.body.image).trim();
+            if (!heroImage) return res.status(400).json({ error: 'Hero slide image is required. Choose or upload an image.' });
+            req.body.image = heroImage;
+          }
+          if (Object.prototype.hasOwnProperty.call(req.body, 'link_url') && String(req.body.link_url || '').trim() !== '' && !isSafeHeroSlideLink(req.body.link_url)) {
+            return res.status(400).json({ error: 'Hero slide link must be a valid URL or site path.' });
+          }
+        }
+
+        if (tableName === 'reels') {
+          normalizeReelBody(req.body);
+          if (Object.prototype.hasOwnProperty.call(req.body, 'video_url') && String(req.body.video_url || '').trim() !== '' && !isSafeHeroSlideLink(req.body.video_url)) {
+            return res.status(400).json({ error: 'Reel video must be an uploaded MP4/WebM file or a valid http(s) video URL.' });
+          }
+        }
+
+        if (tableName === 'testimonials') {
+          normalizeTestimonialBody(req.body);
+        }
 
         if (tableName === 'projects') {
           const nextStatus = Object.prototype.hasOwnProperty.call(req.body, 'status') ? req.body.status : existing.status;
@@ -242,12 +337,18 @@ function adminRoutes(db) {
   crudRoutes('page-sections', 'page_sections', 'page_section', { orderBy: 'sort_order' });
   crudRoutes('navigation', 'navigation_items', 'navigation_item', { searchFields: ['label'], orderBy: 'sort_order' });
   crudRoutes('social', 'social_links', 'social_link', { orderBy: 'sort_order' });
+  crudRoutes('hero-slides', 'hero_slides', 'hero_slide', { searchFields: ['title', 'alt_text'], orderBy: 'sort_order' });
 
   // ─── HOMEPAGE CONTENT ───
   router.get('/homepage', (req, res) => {
     const rows = db.prepare('SELECT * FROM homepage_content').all();
     const content = {};
     rows.forEach(r => { try { content[r.section] = { id: r.id, ...JSON.parse(r.content) }; } catch { content[r.section] = r.content; } });
+    try {
+      content.hero_slides = db.prepare('SELECT * FROM hero_slides ORDER BY sort_order ASC, id ASC').all();
+    } catch (_) {
+      content.hero_slides = [];
+    }
     res.json(content);
   });
 
@@ -572,13 +673,116 @@ function adminRoutes(db) {
     res.json({ message: 'Field deleted' });
   });
 
-  // ─── MEDIA UPLOAD ───
-  router.post('/media', upload.single('file'), (req, res) => {
-    if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+  // ─── MEDIA UPLOAD (auto-compressed: images -> WebP, videos -> web MP4 + poster) ───
+  const IMAGE_EXTS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'];
+  const VIDEO_EXTS = ['mp4', 'webm', 'mov', 'm4v'];
+
+  function insertMediaRecord({ filename, originalName, fileType, mimeType, fileSize, title, userId }) {
     const result = db.prepare('INSERT INTO media (filename, original_name, file_path, file_type, mime_type, file_size, alt_text, title, uploaded_by) VALUES (?,?,?,?,?,?,?,?,?)')
-      .run(req.file.filename, req.file.originalname, `/uploads/${req.file.filename}`, path.extname(req.file.originalname).slice(1), req.file.mimetype, req.file.size, req.body.alt_text || '', req.body.title || req.file.originalname, req.user.id);
-    logActivity(db, req.user.id, 'uploaded', 'media', result.lastInsertRowid, `Uploaded ${req.file.originalname}`, req.ip);
-    res.status(201).json({ id: result.lastInsertRowid, url: `/uploads/${req.file.filename}`, file_path: `/uploads/${req.file.filename}`, filename: req.file.filename });
+      .run(filename, originalName, `/uploads/${filename}`, fileType, mimeType, fileSize, '', title || originalName, userId);
+    return result.lastInsertRowid;
+  }
+
+  async function processUploadedFile(file, { purpose } = {}) {
+    const ext = path.extname(file.filename).slice(1).toLowerCase();
+    const isVideo = VIDEO_EXTS.includes(ext) || (file.mimetype || '').startsWith('video/');
+    const isImage = IMAGE_EXTS.includes(ext) || (file.mimetype || '').startsWith('image/');
+    const fullPath = path.join(uploadDir, file.filename);
+    const processed = {
+      filename: file.filename, ext, mimeType: file.mimetype, size: file.size,
+      originalSize: file.size, compressed: false, posterFilename: null, posterSize: 0, ffmpegAvailable: undefined,
+    };
+    if (isVideo) {
+      const opts = purpose === 'showreel'
+        ? { maxWidth: 1280, crf: 26, posterMaxWidth: 1280 }
+        : { maxWidth: 720, crf: 28, posterMaxWidth: 720 };
+      const res = await compressVideoFile(fullPath, opts);
+      processed.filename = res.filename;
+      processed.ext = res.ext;
+      processed.mimeType = res.ext === 'mp4' ? 'video/mp4' : file.mimetype;
+      processed.size = res.size;
+      processed.originalSize = res.originalSize;
+      processed.compressed = res.compressed;
+      processed.ffmpegAvailable = res.ffmpegAvailable;
+      if (res.posterPath) {
+        processed.posterFilename = path.basename(res.posterPath);
+        try { processed.posterSize = fs.statSync(res.posterPath).size; } catch (_) { }
+      }
+    } else if (isImage) {
+      const res = await compressImageFile(fullPath, { maxWidth: 1920, quality: 78 });
+      processed.filename = res.filename;
+      processed.ext = res.ext;
+      processed.mimeType = res.ext === 'webp' ? 'image/webp' : file.mimetype;
+      processed.size = res.size;
+      processed.originalSize = res.originalSize;
+      processed.compressed = res.compressed;
+    }
+    return processed;
+  }
+
+  function mediaUploadResponse(processed, id, originalName) {
+    const url = `/uploads/${processed.filename}`;
+    const body = {
+      id,
+      url,
+      file_path: url,
+      filename: processed.filename,
+      file_type: processed.ext,
+      size: processed.size,
+      original_size: processed.originalSize,
+      compressed: processed.compressed,
+      poster_url: processed.posterFilename ? `/uploads/${processed.posterFilename}` : null,
+      poster_path: processed.posterFilename ? `/uploads/${processed.posterFilename}` : null,
+    };
+    if (processed.ffmpegAvailable !== undefined) body.ffmpeg_available = processed.ffmpegAvailable;
+    return body;
+  }
+
+  router.post('/media', upload.single('file'), async (req, res) => {
+    try {
+      if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+      const processed = await processUploadedFile(req.file, {});
+      const id = insertMediaRecord({
+        filename: processed.filename, originalName: req.file.originalname, fileType: processed.ext,
+        mimeType: processed.mimeType, fileSize: processed.size, title: req.body.title || req.file.originalname, userId: req.user.id,
+      });
+      if (processed.posterFilename) {
+        insertMediaRecord({
+          filename: processed.posterFilename, originalName: `${req.file.originalname} poster`, fileType: 'webp',
+          mimeType: 'image/webp', fileSize: processed.posterSize, title: `${req.file.originalname} — poster`, userId: req.user.id,
+        });
+      }
+      logActivity(db, req.user.id, 'uploaded', 'media', id, `Uploaded ${req.file.originalname}${processed.compressed ? ' (compressed)' : ''}`, req.ip);
+      res.status(201).json(mediaUploadResponse(processed, id, req.file.originalname));
+    } catch (err) {
+      logger.error('Media upload failed', { error: err.message });
+      res.status(500).json({ error: 'Upload failed. Please try again.' });
+    }
+  });
+
+  // Dedicated compressed-video upload for Reels (720p) and Showreel (1280p).
+  // purpose=showreel in the form body (or ?purpose=showreel).
+  router.post('/media/video', uploadVideo.single('file'), async (req, res) => {
+    try {
+      if (!req.file) return res.status(400).json({ error: 'No video file uploaded' });
+      const purpose = (req.body && req.body.purpose) || req.query.purpose || 'reel';
+      const processed = await processUploadedFile(req.file, { purpose });
+      const id = insertMediaRecord({
+        filename: processed.filename, originalName: req.file.originalname, fileType: processed.ext,
+        mimeType: processed.mimeType, fileSize: processed.size, title: req.body.title || req.file.originalname, userId: req.user.id,
+      });
+      if (processed.posterFilename) {
+        insertMediaRecord({
+          filename: processed.posterFilename, originalName: `${req.file.originalname} poster`, fileType: 'webp',
+          mimeType: 'image/webp', fileSize: processed.posterSize, title: `${req.file.originalname} — poster`, userId: req.user.id,
+        });
+      }
+      logActivity(db, req.user.id, 'uploaded', 'media', id, `Uploaded video ${req.file.originalname}${processed.compressed ? ' (compressed)' : ''}`, req.ip);
+      res.status(201).json(mediaUploadResponse(processed, id, req.file.originalname));
+    } catch (err) {
+      logger.error('Video upload failed', { error: err.message });
+      res.status(500).json({ error: 'Video upload failed. Please try a smaller MP4/WebM file.' });
+    }
   });
 
   router.get('/media', (req, res) => {
@@ -603,6 +807,11 @@ function adminRoutes(db) {
     if (!file) return res.status(404).json({ error: 'Not found' });
     const filePath = path.join(uploadDir, file.filename);
     if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+    // Remove auto-generated poster companion file + its media row, if any.
+    const posterFilename = `${path.basename(file.filename, path.extname(file.filename))}-poster.webp`;
+    const posterPath = path.join(uploadDir, posterFilename);
+    if (fs.existsSync(posterPath)) fs.unlinkSync(posterPath);
+    db.prepare('DELETE FROM media WHERE filename = ?').run(posterFilename);
     db.prepare('DELETE FROM media WHERE id = ?').run(req.params.id);
     res.json({ message: 'File deleted' });
   });
@@ -706,12 +915,14 @@ const totalBlog = db.prepare("SELECT COUNT(*) as c FROM blog_posts WHERE status 
     const totalTeam = db.prepare('SELECT COUNT(*) as c FROM team_members WHERE is_active = 1').get().c;
     const totalClients = db.prepare('SELECT COUNT(*) as c FROM clients WHERE is_active = 1').get().c;
     const totalMedia = db.prepare('SELECT COUNT(*) as c FROM media').get().c;
+    let totalHeroSlides = 0;
+    try { totalHeroSlides = db.prepare('SELECT COUNT(*) as c FROM hero_slides WHERE is_active = 1').get().c; } catch (_) { }
     const recentActivity = db.prepare('SELECT al.*, u.full_name, u.username FROM activity_logs al LEFT JOIN users u ON al.user_id = u.id ORDER BY al.created_at DESC LIMIT 10').all();
     const recentLeads = db.prepare("SELECT name, email, service, status, created_at FROM contact_submissions ORDER BY created_at DESC LIMIT 5").all();
 
     res.json({
       leads: { total: totalLeads, new: newLeads, contacted: contactedLeads, qualified: qualifiedLeads, converted: convertedLeads },
-      content: { pages: publishedPages, drafts: draftPages, projects: totalProjects, services: totalServices, blog: totalBlog, testimonials: totalTestimonials, team: totalTeam, clients: totalClients, media: totalMedia },
+      content: { pages: publishedPages, drafts: draftPages, projects: totalProjects, services: totalServices, blog: totalBlog, testimonials: totalTestimonials, team: totalTeam, clients: totalClients, media: totalMedia, hero_slides: totalHeroSlides },
       recentActivity,
       recentLeads,
       analytics: { configured: !!process.env.GOOGLE_ANALYTICS_ID, id: process.env.GOOGLE_ANALYTICS_ID || null },

@@ -339,6 +339,7 @@ function initDatabase(dbPath, options = {}) {
       designation TEXT,
       company TEXT,
       photo TEXT,
+      company_logo TEXT,
       testimonial TEXT NOT NULL,
       rating INTEGER DEFAULT 5,
       video_url TEXT,
@@ -515,6 +516,19 @@ function initDatabase(dbPath, options = {}) {
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
+    -- Hero Slider Slides (3 auto-sliding images on the homepage hero, admin-editable)
+    CREATE TABLE IF NOT EXISTS hero_slides (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT,
+      image TEXT NOT NULL,
+      alt_text TEXT,
+      link_url TEXT,
+      sort_order INTEGER DEFAULT 0,
+      is_active INTEGER DEFAULT 1,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
     -- Create indexes
     CREATE INDEX IF NOT EXISTS idx_projects_status ON projects(status);
     CREATE INDEX IF NOT EXISTS idx_projects_category ON projects(category_slug);
@@ -525,6 +539,7 @@ function initDatabase(dbPath, options = {}) {
     CREATE INDEX IF NOT EXISTS idx_revisions_entity ON revisions(entity_type, entity_id);
     CREATE INDEX IF NOT EXISTS idx_seo_entity ON seo_metadata(entity_type, entity_id);
     CREATE INDEX IF NOT EXISTS idx_nav_location ON navigation_items(location);
+    CREATE INDEX IF NOT EXISTS idx_hero_slides_active ON hero_slides(is_active, sort_order);
 
     ${contactIdempotencySchemaSql}
   `);
@@ -540,11 +555,113 @@ function initDatabase(dbPath, options = {}) {
       db.prepare('ALTER TABLE reels ADD COLUMN logo TEXT').run();
       db.prepare('UPDATE reels SET logo = (SELECT logo FROM clients WHERE clients.id = reels.client_id) WHERE client_id IS NOT NULL').run();
     }
+    const testimonialCols = db.prepare('PRAGMA table_info(testimonials)').all().map(c => c.name);
+    if (!testimonialCols.includes('photo')) {
+      db.prepare('ALTER TABLE testimonials ADD COLUMN photo TEXT').run();
+    }
+    if (!testimonialCols.includes('company_logo')) {
+      db.prepare('ALTER TABLE testimonials ADD COLUMN company_logo TEXT').run();
+    }
   } catch (migErr) {
     logger.warn('Schema check warning', { error: migErr.message });
   }
 
+  // Backfill the 3 default hero slides for existing databases (no-op once any slide exists).
+  try {
+    ensureDefaultHeroSlides(db);
+  } catch (heroErr) {
+    logger.warn('Hero slides seed warning', { error: heroErr.message });
+  }
+
+  // Link seeded reels to their video files / add missing showcase reels,
+  // and add showreel keys to homepage 'work' content (admin-editable).
+  try {
+    ensureDefaultReelVideos(db);
+    ensureShowreelDefaults(db);
+  } catch (reelErr) {
+    logger.warn('Reels/showreel seed warning', { error: reelErr.message });
+  }
+
   return db;
+}
+
+const DEFAULT_HERO_SLIDES = [
+  { title: 'Hero Slide 1', image: 'hero_bg.jpg', alt_text: 'Ourel Ads production studio', sort_order: 1 },
+  { title: 'Hero Slide 2', image: 'assets/who-we-are.jpg', alt_text: 'Ourel Ads team at work', sort_order: 2 },
+  { title: 'Hero Slide 3', image: 'assets/why-choose.jpg', alt_text: 'Creative production studio', sort_order: 3 },
+];
+
+function ensureDefaultHeroSlides(db) {
+  const existing = db.prepare('SELECT COUNT(*) as c FROM hero_slides').get();
+  if (existing && existing.c > 0) return;
+  const stmt = db.prepare('INSERT INTO hero_slides (title, image, alt_text, sort_order, is_active) VALUES (?, ?, ?, ?, 1)');
+  DEFAULT_HERO_SLIDES.forEach(s => stmt.run(s.title, s.image, s.alt_text, s.sort_order));
+}
+
+// Existing showcase reel video files shipped with the site (public/assets/reels/*).
+const REEL_VIDEO_ASSETS = [
+  { brand: 'Bachatt', slug: 'bachatt', title: 'Social Campaign', category: 'Social', logo: 'assets/bachatt.jpeg' },
+  { brand: 'Brands.live', slug: 'brand-live', title: 'Creator Economy Film', category: 'Creative', logo: 'assets/brands-live.jpeg' },
+  { brand: 'Dainik Bhaskar', slug: 'dainik-bhaskar', title: 'Brand Story', category: 'Brand Film', logo: 'assets/IMG_2403.PNG' },
+  { brand: 'FatakPay', slug: 'fatak-pay', title: 'Awareness Campaign', category: 'Performance', logo: 'assets/fatakpay.jpeg' },
+  { brand: 'GoCredit', slug: 'go-credit', title: 'Credit Score Campaign', category: 'Micro-Drama', logo: 'assets/gocredit.jpeg' },
+  { brand: 'GoodScore', slug: 'good-score', title: 'Financial Wellbeing Reel', category: 'Performance', logo: 'assets/goodscore.jpeg' },
+  { brand: 'HabitGold', slug: 'habit-gold', title: 'Social Campaign', category: 'Social', logo: 'assets/WhatsApp Image 2026-10-13 at 11.59.18 AM.jpeg' },
+  { brand: 'Jar', slug: 'jar', title: 'Brand Campaign', category: 'Performance', logo: 'assets/jar.jpeg' },
+  { brand: 'Seekho', slug: 'seekho', title: 'Learning Platform Reel', category: 'Social Ad', logo: 'assets/seekho.jpeg' },
+  { brand: 'Upgrad', slug: 'upgrad', title: 'Education Campaign', category: 'Performance', logo: 'assets/IMG_2402.PNG' },
+  { brand: 'Vyapar', slug: 'vyapar', title: 'SME Business Story', category: 'Storytelling', logo: 'assets/vyapar.jpeg' },
+];
+
+function reelAssetPaths(slug) {
+  return { video_url: `/assets/reels/${slug}.mp4`, thumbnail: `/assets/reels/${slug}.jpg` };
+}
+
+/**
+ * Point seeded reel rows at their shipped video files so the sliding reels
+ * section is fully admin-editable (video_url/thumbnail in Admin → Video Reels).
+ * Missing brands are inserted only on the first run (before any reel has been
+ * linked to a shipped asset), so admin-deleted reels stay deleted afterwards.
+ */
+function ensureDefaultReelVideos(db) {
+  const totalRow = db.prepare('SELECT COUNT(*) as c FROM reels').get();
+  if (!totalRow || totalRow.c === 0) return;
+  const linkedRow = db.prepare("SELECT COUNT(*) as c FROM reels WHERE video_url LIKE '%/assets/reels/%'").get();
+  const alreadyLinked = linkedRow && linkedRow.c > 0;
+
+  REEL_VIDEO_ASSETS.forEach((asset, idx) => {
+    const paths = reelAssetPaths(asset.slug);
+    const existing = db.prepare('SELECT id, video_url FROM reels WHERE lower(brand) = lower(?) ORDER BY id ASC LIMIT 1').get(asset.brand);
+    if (existing) {
+      if (!existing.video_url) {
+        db.prepare('UPDATE reels SET video_url = ?, thumbnail = ? WHERE id = ?').run(paths.video_url, paths.thumbnail, existing.id);
+      }
+    } else if (!alreadyLinked) {
+      db.prepare('INSERT INTO reels (title, brand, category, logo, thumbnail, video_url, sort_order, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(asset.title, asset.brand, asset.category, asset.logo, paths.thumbnail, paths.video_url, 20 + idx, 'published');
+    }
+  });
+}
+
+const SHOWREEL_DEFAULTS = {
+  showreel_video_url: '',
+  showreel_poster_url: '/assets/reels/brand-live.jpg',
+};
+
+function ensureShowreelDefaults(db) {
+  const row = db.prepare("SELECT id, content FROM homepage_content WHERE section = 'work'").get();
+  if (!row) return;
+  let content;
+  try { content = JSON.parse(row.content); } catch (_) { return; }
+  if (!content || typeof content !== 'object') return;
+  let changed = false;
+  Object.entries(SHOWREEL_DEFAULTS).forEach(([key, value]) => {
+    if (!(key in content)) { content[key] = value; changed = true; }
+  });
+  if (changed) {
+    db.prepare("UPDATE homepage_content SET content = ?, updated_at = CURRENT_TIMESTAMP WHERE section = 'work'")
+      .run(JSON.stringify(content));
+  }
 }
 
 function seedDatabase(db) {
@@ -694,6 +811,7 @@ function seedDatabase(db) {
     ['Social Content Showcase', 'Bachatt', 'Social', 'assets/bachatt.jpeg', 9, 9],
   ];
   reelsDataSeed.forEach(r => insertReel.run(r[0], r[1], r[2], r[3], r[4], r[5]));
+  ensureDefaultReelVideos(db);
 
   // ─── SERVICES ───
   const insertService = db.prepare('INSERT INTO services (title, slug, num, short_description, icon, pills, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)');
@@ -795,6 +913,9 @@ function seedDatabase(db) {
   });
   insertHomepage.run('hero', heroContent);
 
+  // ─── HERO SLIDES (3 auto-sliding homepage hero images, admin-editable) ───
+  ensureDefaultHeroSlides(db);
+
   const aboutContent = JSON.stringify({
     tag: 'About Us',
     headline: "WE DON'T JUST<br />MAKE ADS.<br /><em>WE BUILD BRAND<br />COMMUNICATION.</em>",
@@ -818,6 +939,8 @@ function seedDatabase(db) {
     subtitle: 'Ideas brought to life through strategy, storytelling and production.',
     showreel_text: 'SHOWREEL 2024',
     showreel_bg_text: 'OUREL',
+    showreel_video_url: '',
+    showreel_poster_url: '/assets/reels/brand-live.jpg',
   });
   insertHomepage.run('work', workContent);
 
@@ -884,4 +1007,4 @@ function seedDatabase(db) {
   logger.info('Database seeded successfully!');
 }
 
-module.exports = { initDatabase, seedDatabase };
+module.exports = { initDatabase, seedDatabase, ensureDefaultHeroSlides, DEFAULT_HERO_SLIDES, ensureDefaultReelVideos, ensureShowreelDefaults, REEL_VIDEO_ASSETS };
