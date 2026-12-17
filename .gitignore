@@ -95,3 +95,9 @@ coverage/
 # Logs directory
 logs/
 .github/
+
+# Generated phase/audit reports & artifacts (do not commit)
+OUREL_ADS_*.md
+OUREL_ADS_*_artifacts*/
+Ourel_Ads_Tech_Stack_and_Workflow.pdf
+.DS_Store
