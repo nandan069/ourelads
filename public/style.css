@@ -498,20 +498,14 @@ ul {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: flex-end;
   overflow: hidden;
   padding-top: 8rem;
   padding-bottom: 2rem;
   background: var(--black);
 }
 .hero-grain {
-  position: absolute;
-  inset: 0;
-  background-image: radial-gradient(rgba(255,255,255,0.06) 1px, transparent 1px);
-  background-size: 24px 24px;
-  opacity: 0.35;
-  pointer-events: none;
-  z-index: 2;
+  display: none;
 }
 .hero-bg {
   position: absolute;
@@ -522,7 +516,7 @@ ul {
   position: absolute;
   inset: 0;
   opacity: 0;
-  transition: opacity 1.2s ease;
+  transition: opacity 1s ease-in-out;
   pointer-events: none;
 }
 .hero-slide.active {
@@ -543,11 +537,11 @@ ul {
   height: 100%;
   object-fit: cover;
   object-position: center;
-  opacity: 0.45;
-  filter: saturate(1.1);
+  opacity: 1;
+  filter: none;
 }
 .hero-slide.active .hero-img {
-  animation: heroKenBurns 6s ease-out forwards;
+  animation: none;
 }
 @keyframes heroKenBurns {
   from { transform: scale(1.03); }
@@ -586,14 +580,8 @@ ul {
   }
 }
 .hero-overlay {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    135deg,
-    rgba(8, 8, 16, 0.94) 0%,
-    rgba(26, 5, 51, 0.78) 50%,
-    rgba(8, 8, 16, 0.96) 100%
-  );
+  display: none;
+  background: transparent;
 }
 
 .hero-content {
@@ -665,13 +653,13 @@ ul {
   position: relative;
   z-index: 3;
   display: flex;
-  justify-content: space-between;
+  justify-content: center;
   align-items: center;
   padding: 1.5rem 2.5rem;
   max-width: var(--container);
   margin: 0 auto;
   width: 100%;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: none;
 }
 .hero-location {
   font-size: 0.72rem;

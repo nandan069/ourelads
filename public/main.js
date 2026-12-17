@@ -119,7 +119,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const heroSection = document.querySelector('.hero');
   const heroSlidesEl = document.getElementById('hero-slides');
   const heroDotsEl = document.getElementById('hero-dots');
-  const HERO_SLIDE_INTERVAL_MS = 4500;
+  const HERO_SLIDE_INTERVAL_MS = 3000;
   const fallbackHeroSlides = [
     { image: 'hero_bg.jpg', alt_text: 'Ourel Ads production studio' },
     { image: 'assets/who-we-are.jpg', alt_text: 'Ourel Ads team at work' },
@@ -215,7 +215,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       .slice(0, 3);
     if (!valid.length) return false;
 
-    const overlay = heroSlidesEl.querySelector('.hero-overlay');
     heroSlidesEl.innerHTML = valid.map((slide, i) => {
       const alt = slide.alt_text || slide.alt || slide.title || 'Ourel Ads';
       const img = `<img src="${heroEsc(slide._src)}" alt="${heroEsc(alt)}" class="hero-img" width="1376" height="768" decoding="async"${i === 0 ? ' fetchpriority="high"' : ' loading="lazy"'} />`;
@@ -225,7 +224,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         ? `<a class="hero-slide-link" href="${heroEsc(link)}" aria-label="${heroEsc(slide.title || alt)}">${img}</a>`
         : img;
       return `<div class="hero-slide${i === 0 ? ' active' : ''}"${i === 0 ? '' : ' aria-hidden="true"'}>${inner}</div>`;
-    }).join('') + (overlay ? overlay.outerHTML : '<div class="hero-overlay"></div>');
+    }).join('');
 
     heroIndex = 0;
     buildHeroDots(valid.length);
@@ -239,8 +238,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     buildHeroDots(staticCount);
     startHeroAutoSlide();
 
-    heroSection?.addEventListener('mouseenter', () => { heroPaused = true; });
-    heroSection?.addEventListener('mouseleave', () => { heroPaused = false; });
     heroSection?.addEventListener('focusin', () => { heroPaused = true; });
     heroSection?.addEventListener('focusout', () => { heroPaused = false; });
     document.addEventListener('visibilitychange', () => { heroVisible = !document.hidden; });
@@ -1315,9 +1312,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     heroImg.onerror = () => {
       heroImg.closest('.hero-slide')?.classList.add('hero-slide--broken');
       const anyVisible = [...document.querySelectorAll('.hero-slide')].some(s => !s.classList.contains('hero-slide--broken'));
-      if (!anyVisible) {
-        const overlay = document.querySelector('.hero-overlay');
-        if (overlay) overlay.style.background = 'linear-gradient(135deg, #1E0038 0%, #0A0A0A 100%)';
+      if (!anyVisible && heroSection) {
+        heroSection.style.background = 'linear-gradient(135deg, #1E0038 0%, #0A0A0A 100%)';
       }
     };
   });
